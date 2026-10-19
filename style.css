@@ -62,6 +62,12 @@ input:focus, select:focus, textarea:focus, .btn:focus-visible, .chip:focus-visib
 .brand-mark { font-size: 34px; width: 60px; height: 60px; display: grid; place-items: center;
   background: var(--navy); border-radius: 14px; border-bottom: 4px solid var(--gold); }
 .brand-mark.sm { font-size: 22px; width: 42px; height: 42px; border-radius: 10px; flex: none; }
+.login-card img {
+  max-width: 210px;      /* Define a largura máxima ideal */
+  height: auto;          /* Mantém a proporção da imagem */
+  display: block;
+  margin: 0 auto 16px;   /* Centraliza a imagem e dá espaço para o texto abaixo */
+}
 
 /* Layout */
 .app { display: flex; min-height: 100vh; }
