@@ -2,11 +2,6 @@
 
 Sistema web para controle de inventário, empréstimo de instrumentos e gestão de alunos da **Banda Marcial Falcão de Azevedo (3º CMPM/AM)**.
 ---
-## Linguagens usadas
-![HTML5](https://img.shields.io/badge/html5-%23E34F26.svg?style=for-the-badge&logo=html5&logoColor=white)
-![CSS3](https://img.shields.io/badge/css3-%231572B6.svg?style=for-the-badge&logo=css3&logoColor=white)
-![JavaScript](https://img.shields.io/badge/javascript-%23F7DF1E.svg?style=for-the-badge&logo=javascript&logoColor=black)
-![Supabase](https://img.shields.io/badge/Supabase-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)
 
 ## 🚀 Funcionalidades
 
@@ -20,7 +15,10 @@ Sistema web para controle de inventário, empréstimo de instrumentos e gestão 
 
 ## 🛠️ Tecnologias
 
-- **Frontend:** HTML5, CSS3, JavaScript (Vanilla ES6)
-- **Backend & Banco de Dados:** [Supabase](https://supabase.com/) (PostgreSQL & Auth)
+![HTML5](https://img.shields.io/badge/html5-%23E34F26.svg?style=for-the-badge&logo=html5&logoColor=white)
+![CSS3](https://img.shields.io/badge/css3-%231572B6.svg?style=for-the-badge&logo=css3&logoColor=white)
+![JavaScript](https://img.shields.io/badge/javascript-%23F7DF1E.svg?style=for-the-badge&logo=javascript&logoColor=black)
+![Supabase](https://img.shields.io/badge/Supabase-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)
+ **Backend & Banco de Dados:** [Supabase](https://supabase.com/) (PostgreSQL & Auth)
 
 ---
