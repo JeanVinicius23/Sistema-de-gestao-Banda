@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Painel — Banda Marcial Falcão de Azevedo</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- LOGIN -->
+  <section id="login" class="login hidden">
+    <form id="loginForm" class="login-card" autocomplete="on">
+      <div class="brand-mark">🎺</div>
+      <h1>Banda Marcial Falcão de Azevedo</h1>
+      <p class="muted">3º CMPM do Amazonas · Acesso do administrador</p>
+      <label>E-mail
+        <input type="email" id="loginEmail" required autocomplete="username">
+      </label>
+      <label>Senha
+        <input type="password" id="loginSenha" required autocomplete="current-password">
+      </label>
+      <button class="btn primary block" type="submit">Entrar</button>
+    </form>
+  </section>
+
+  <!-- APP -->
+  <div id="app" class="app hidden">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <span class="brand-mark sm">🎺</span>
+        <div>
+          <strong>Falcão de Azevedo</strong>
+          <small>Banda Marcial · 3º CMPM/AM</small>
+        </div>
+      </div>
+      <nav class="nav">
+        <a href="#resumo" data-view="resumo"><span>📊</span> Visão geral</a>
+        <a href="#emprestimos" data-view="emprestimos"><span>🔁</span> Retirada / Devolução</a>
+        <a href="#catalogo" data-view="catalogo"><span>🎷</span> Catálogo</a>
+        <a href="#alunos" data-view="alunos"><span>👥</span> Alunos</a>
+      </nav>
+      <div class="sidebar-foot">
+        <small id="userEmail" class="muted"></small>
+        <button class="btn ghost block" id="btnSair" type="button">Sair</button>
+      </div>
+    </aside>
+    <div class="scrim" id="scrim"></div>
+
+    <div class="main">
+      <header class="topbar">
+        <button class="icon-btn" id="btnMenu" aria-label="Abrir menu" type="button">☰</button>
+        <h2 id="pageTitle">Visão geral</h2>
+      </header>
+
+      <main class="content">
+
+        <!-- VISÃO GERAL -->
+        <section id="view-resumo" class="view">
+          <div class="stats" id="stats"></div>
+          <div class="card">
+            <h3>Últimas movimentações</h3>
+            <div class="table-wrap"><table id="tblHistorico"></table></div>
+          </div>
+        </section>
+
+        <!-- EMPRÉSTIMOS -->
+        <section id="view-emprestimos" class="view">
+          <div class="card">
+            <h3>Registrar retirada</h3>
+            <form id="formRetirada" class="form-row">
+              <label>Aluno
+                <select id="selAluno" required></select>
+              </label>
+              <label>Instrumento disponível
+                <select id="selInstrumento" required></select>
+              </label>
+              <button class="btn primary" type="submit">Registrar retirada</button>
+            </form>
+            <p class="muted small">A data e a hora são gravadas automaticamente pelo servidor.</p>
+          </div>
+
+          <div class="card">
+            <h3>Instrumentos emprestados <span class="pill" id="countAbertos">0</span></h3>
+            <div class="table-wrap"><table id="tblAbertos"></table></div>
+          </div>
+        </section>
+
+        <!-- CATÁLOGO -->
+        <section id="view-catalogo" class="view">
+          <div class="toolbar">
+            <div class="chips" id="chips"></div>
+            <div class="toolbar-right">
+              <input type="search" id="busca" placeholder="Buscar nome ou nº de série…">
+              <button class="btn primary" id="btnNovoInstr" type="button">+ Instrumento</button>
+            </div>
+          </div>
+          <div class="grid" id="gridInstr"></div>
+        </section>
+
+        <!-- ALUNOS -->
+        <section id="view-alunos" class="view">
+          <div class="card">
+            <h3>Cadastrar aluno</h3>
+            <form id="formAluno" class="form-row">
+              <label>Nome
+                <input type="text" id="alunoNome" maxlength="100" required>
+              </label>
+              <label>Matrícula
+                <input type="text" id="alunoMatricula" maxlength="20">
+              </label>
+              <button class="btn primary" type="submit">Cadastrar</button>
+              <label>Série / Turma 
+                <input type="text" id="alunoTurma" placeholder="Ex.: 3º Ano - 01">
+                </label>
+            </form>
+          </div>
+          <div class="card">
+            <h3>Alunos <span class="pill" id="countAlunos">0</span></h3>
+            <div class="table-wrap"><table id="tblAlunos"></table></div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- DIÁLOGOS -->
+  <dialog id="dlgDevolver">
+    <form id="formDevolver" class="dlg">
+      <h3>Registrar devolução</h3>
+      <p id="devolverInfo" class="muted"></p>
+      <label class="check"><input type="checkbox" id="devolverDefeito"> Instrumento devolvido com defeito</label>
+      <label id="devolverDescWrap" class="hidden">Descreva o defeito
+        <textarea id="devolverDesc" rows="3" maxlength="500"></textarea>
+      </label>
+      <div class="dlg-actions">
+        <button class="btn ghost" type="button" data-close>Cancelar</button>
+        <button class="btn primary" type="submit">Confirmar devolução</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlgManut">
+    <form id="formManut" class="dlg">
+      <h3>Enviar para manutenção</h3>
+      <p id="manutInfo" class="muted"></p>
+      <label>Descrição do defeito
+        <textarea id="manutDesc" rows="3" maxlength="500" required></textarea>
+      </label>
+      <div class="dlg-actions">
+        <button class="btn ghost" type="button" data-close>Cancelar</button>
+        <button class="btn danger" type="submit">Marcar “Em Manutenção”</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlgInstr">
+    <form id="formInstr" class="dlg">
+      <h3>Novo instrumento</h3>
+      <label>Nome
+        <input type="text" id="instrNome" maxlength="60" required placeholder="Ex.: Trompete Bb">
+      </label>
+      <label>Nº de série
+        <input type="text" id="instrSerie" maxlength="50">
+      </label>
+      <label>Naipe
+        <select id="instrNaipe" required>
+          <option>Metais</option>
+          <option>Madeiras</option>
+          <option>Percussão</option>
+          <option>Acessórios</option>
+        </select>
+      </label>
+      <div class="dlg-actions">
+        <button class="btn ghost" type="button" data-close>Cancelar</button>
+        <button class="btn primary" type="submit">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Diálogo para Editar Aluno -->
+  <dialog id="dlgEditAluno">
+    <form id="formEditAluno" class="dlg">
+      <h3>Editar Aluno</h3>
+      <label>Nome
+        <input type="text" id="editAlunoNome" maxlength="100" required>
+      </label>
+      <label>Matrícula
+        <input type="text" id="editAlunoMatricula" maxlength="20">
+      </label>
+      <div class="dlg-actions">
+        <button class="btn ghost" type="button" data-close>Cancelar</button>
+        <button class="btn primary" type="submit">Salvar Alterações</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toasts" aria-live="polite"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="script.js"></script>
+</body>
+</html>
