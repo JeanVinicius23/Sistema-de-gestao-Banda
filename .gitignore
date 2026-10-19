@@ -1,0 +1,11 @@
+# Arquivos de Sistema
+.DS_Store
+Thumbs.db
+ehthumbs.db
+
+# Configurações do VS Code
+.vscode/
+
+# Variáveis de Ambiente
+.env
+*.env
