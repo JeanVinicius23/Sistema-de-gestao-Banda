@@ -165,5 +165,4 @@ dialog::backdrop { background: rgba(10,20,40,.55); }
   .toolbar-right, .toolbar-right input { width: 100%; }
   .toolbar-right { flex-direction: column; }
 
-  
 }
