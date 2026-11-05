@@ -3,7 +3,7 @@
    Frontend (Vanilla JS) consuming Node.js API
    ===================================================================== */
 
-const API_URL = 'http://localhost:3000/api';
+const API_URL = 'https://sistema-de-gestao-cmfa.onrender.com/api';
 
 /* ---------- Cliente HTTP Generico ---------- */
 async function api(endpoint, options = {}) {
