@@ -1,22 +1,36 @@
 /* =====================================================================
-  Painel do Administrador — Banda Marcial Falcão de Azevedo (3º CMPM/AM)
-  Vanilla JS + Supabase (conexão direta via SDK)
+   Painel do Administrador — Banda Marcial Falcão de Azevedo (3º CMPM/AM)
+   Frontend (Vanilla JS) consuming Node.js API
    ===================================================================== */
 
-// >>> Preencha com os dados do seu projeto (Project Settings > API) <<<
-const SUPABASE_URL = 'https://sxzanianwhjwvdasrgko.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN4emFuaWFud2hqd3ZkYXNyZ2tvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI0MTM2NzAsImV4cCI6MjEwNzk4OTY3MH0.MoHiG7TNnpvnToT7QfReuHWtdFV0j9mdaOO3vzMqwaA';
+const API_URL = 'http://localhost:3000/api';
 
-const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+/* ---------- Cliente HTTP Generico ---------- */
+async function api(endpoint, options = {}) {
+  const res = await fetch(`${API_URL}${endpoint}`, {
+    headers: { 'Content-Type': 'application/json', ...options.headers },
+    ...options,
+  });
+
+  const isJson = res.headers.get('content-type')?.includes('application/json');
+  const data = isJson ? await res.json() : null;
+
+  if (!res.ok) {
+    const msg = data?.error || `Erro ${res.status}: Rota não encontrada no servidor.`;
+    throw new Error(msg);
+  }
+  return data;
+}
 
 /* ---------- Estado ---------- */
 const state = {
   alunos: [],
   instrumentos: [],
-  abertos: [],     // registros sem devolução
-  historico: [],   // últimas movimentações
+  abertos: [],
+  historico: [],
   filtro: 'Todos',
   busca: '',
+  usuarioLogado: null,
 };
 
 const FILTROS = ['Todos', 'Metais', 'Madeiras', 'Percussão', 'Acessórios', 'Manutenção'];
@@ -56,51 +70,25 @@ function toast(msg, erro = false) {
   setTimeout(() => el.remove(), erro ? 6000 : 3500);
 }
 
-function mensagemErro(error) {
-  if (!error) return 'Erro desconhecido';
-  if (error.code === '23505') return 'Já existe um registro com esse valor único (matrícula ou nº de série).';
-  return error.message || 'Erro inesperado';
-}
-
-/** Executa uma ação assíncrona desabilitando o botão e tratando erros. */
 async function executar(btn, fn) {
   if (btn) btn.disabled = true;
   try {
     await fn();
   } catch (e) {
     console.error(e);
-    toast(mensagemErro(e), true);
+    toast(e.message || 'Erro inesperado', true);
   } finally {
     if (btn) btn.disabled = false;
   }
 }
 
-/** Lança o erro do Supabase, se houver, e devolve os dados. */
-function ok({ data, error }) {
-  if (error) throw error;
-  return data;
-}
-
-/* ---------- Dados ---------- */
+/* ---------- Carregar Dados ---------- */
 async function carregarTudo() {
-  const [alunos, instrumentos, abertos, historico] = await Promise.all([
-    sb.from('alunos').select('*').order('nome'),
-    sb.from('instrumentos').select('*').order('nome'),
-    sb
-      .from('registros_ensaio')
-      .select('id, data_retirada, aluno_id, alunos(nome, matricula), instrumentos(nome, numero_serie, naipe)')
-      .is('data_devolucao', null)
-      .order('data_retirada', { ascending: false }),
-    sb
-      .from('registros_ensaio')
-      .select('id, data_retirada, data_devolucao, observacao, alunos(nome), instrumentos(nome)')
-      .order('created_at', { ascending: false })
-      .limit(12),
-  ]);
-  state.alunos = ok(alunos);
-  state.instrumentos = ok(instrumentos);
-  state.abertos = ok(abertos);
-  state.historico = ok(historico);
+  const dados = await api('/dashboard');
+  state.alunos = dados.alunos;
+  state.instrumentos = dados.instrumentos;
+  state.abertos = dados.abertos;
+  state.historico = dados.historico;
   renderTudo();
 }
 
@@ -108,8 +96,7 @@ async function recarregar() {
   try {
     await carregarTudo();
   } catch (e) {
-    console.error(e);
-    toast('Falha ao carregar dados: ' + mensagemErro(e), true);
+    toast('Falha ao carregar dados: ' + e.message, true);
   }
 }
 
@@ -138,22 +125,117 @@ function renderStats() {
     .join('');
 }
 
+/* ---------- Funções de Data com Fuso de Manaus ---------- */
+// Converte a data para YYYY-MM-DD no fuso de Manaus (compatível com o <input type="date">)
+function dataManausISO(iso) {
+  if (!iso) return '';
+  return new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/Manaus' });
+}
+
+/* ---------- Renderização do Histórico ---------- */
 function renderHistorico() {
-  const linhas = state.historico.map((r) => {
-    const devolvido = !!r.data_devolucao;
-    return `<tr>
+  const inputData = $('#filtroDataHistorico');
+  const dataFiltro = inputData ? inputData.value : '';
+
+  const historicoFiltrado = state.historico.filter((r) => {
+    if (!dataFiltro) return true;
+    return dataManausISO(r.data_retirada) === dataFiltro;
+  });
+
+  if (!historicoFiltrado.length) {
+    $('#tblHistorico').innerHTML =
+      '<thead><tr><th>Aluno</th><th>Instrumento</th><th>Hora Retirada</th><th>Hora Devolução</th><th>Obs.</th><th style="text-align: right;">Ações</th></tr></thead>' +
+      '<tbody><tr><td class="empty" colspan="6">Nenhuma movimentação encontrada para esta data.</td></tr></tbody>';
+    return;
+  }
+
+  let html = '<thead><tr><th>Aluno</th><th>Instrumento</th><th>Hora Retirada</th><th>Hora Devolução</th><th>Obs.</th><th style="text-align: right;">Ações</th></tr></thead><tbody>';
+  let ultimaData = '';
+
+  historicoFiltrado.forEach((r) => {
+    const dateRetirada = new Date(r.data_retirada);
+    const dataFormatada = dateRetirada.toLocaleDateString('pt-BR', { timeZone: 'America/Manaus' });
+    const horaRetirada = dateRetirada.toLocaleTimeString('pt-BR', { timeZone: 'America/Manaus', hour: '2-digit', minute: '2-digit' });
+
+    // Faixa divisória de data
+    if (dataFormatada !== ultimaData) {
+      ultimaData = dataFormatada;
+      html += `<tr class="date-group-row">
+        <td colspan="6" style="background-color: #f1f5f9; font-weight: 700; color: #1e293b; padding: 10px 14px; border-top: 2px solid #cbd5e1; border-bottom: 1px solid #e2e8f0;">
+          📅 ${dataFormatada}
+        </td>
+      </tr>`;
+    }
+
+    // Formatação simétrica da Devolução
+    let horaDevolucao = '<span class="badge emp">Em uso</span>';
+    if (r.data_devolucao) {
+      const dateDevolucao = new Date(r.data_devolucao);
+      const dataDevFormatada = dateDevolucao.toLocaleDateString('pt-BR', { timeZone: 'America/Manaus' });
+      const timeDev = dateDevolucao.toLocaleTimeString('pt-BR', { timeZone: 'America/Manaus', hour: '2-digit', minute: '2-digit' });
+
+      // Se a devolução foi no mesmo dia, exibe apenas a hora em negrito (ex: 12:36). Se foi noutro dia, exibe data e hora.
+      if (dataDevFormatada === dataFormatada) {
+        horaDevolucao = `<strong>${timeDev}</strong>`;
+      } else {
+        horaDevolucao = `<strong>${dataDevFormatada}, ${timeDev}</strong>`;
+      }
+    }
+
+    html += `<tr>
       <td>${esc(r.alunos?.nome)}</td>
       <td>${esc(r.instrumentos?.nome)}</td>
-      <td>${fmtData(r.data_retirada)}</td>
-      <td>${devolvido ? fmtData(r.data_devolucao) : '<span class="badge emp">Em uso</span>'}</td>
+      <td><strong>${horaRetirada}</strong></td>
+      <td>${horaDevolucao}</td>
       <td class="muted small">${esc(r.observacao || '')}</td>
+      <td style="text-align: right;">
+        <button class="btn danger sm" data-action="excluir-historico" data-id="${r.id}" title="Excluir movimentação">🗑️ Excluir</button>
+      </td>
     </tr>`;
   });
-  $('#tblHistorico').innerHTML =
-    '<thead><tr><th>Aluno</th><th>Instrumento</th><th>Retirada</th><th>Devolução</th><th>Obs.</th></tr></thead><tbody>' +
-    (linhas.join('') || '<tr><td class="empty" colspan="5">Nenhuma movimentação registrada.</td></tr>') +
-    '</tbody>';
-}
+
+  html += '</tbody>';
+  $('#tblHistorico').innerHTML = html;
+};
+
+
+
+/* ---------- Event Listener do Filtro por Data ---------- */
+$('#filtroDataHistorico')?.addEventListener('change', () => {
+  renderHistorico();
+});
+$('#filtroDataHistorico')?.addEventListener('input', () => {
+  renderHistorico();
+});
+
+/* ---------- Event Listener para Excluir Registro (com Confirmação) ---------- */
+$('#tblHistorico').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-action="excluir-historico"]');
+  if (!btn) return;
+
+  const id = Number(btn.dataset.id);
+  const registro = state.historico.find((r) => r.id === id);
+  
+  const alunoNome = registro?.alunos?.nome || 'Aluno não informado';
+  const instrNome = registro?.instrumentos?.nome || 'Instrumento não informado';
+
+  // Modal de confirmação do navegador
+  const confirmou = confirm(
+    `⚠️ ATENÇÃO: Deseja realmente excluir este registro?\n\n` +
+    `• Aluno: ${alunoNome}\n` +
+    `• Instrumento: ${instrNome}\n\n` +
+    `Esta ação não poderá ser desfeita.`
+  );
+
+  if (confirmou) {
+    executar(btn, async () => {
+      await api(`/movimentacoes/${id}`, { method: 'DELETE' });
+      toast('Registro de movimentação excluído com sucesso.');
+      await recarregar();
+    });
+  }
+});
+
 
 function renderSelects() {
   const selA = $('#selAluno');
@@ -205,6 +287,7 @@ function instrumentosFiltrados() {
     return true;
   });
 }
+
 let instrEmEdicao = null;
 
 function renderCatalogo() {
@@ -243,11 +326,11 @@ function renderCatalogo() {
     })
     .join('');
 }
+
 let alunoEmEdicao = null;
 
 function renderAlunos() {
   $('#countAlunos').textContent = state.alunos.length;
-  
   const linhas = state.alunos.map(
     (a) => `<tr>
       <td>${esc(a.nome)}</td>
@@ -259,33 +342,30 @@ function renderAlunos() {
       </td>
     </tr>`
   );
-  
   $('#tblAlunos').innerHTML =
     '<thead><tr><th>NOME</th><th>MATRÍCULA</th><th>SÉRIE / TURMA</th><th style="text-align: right;">AÇÕES</th></tr></thead><tbody>' +
     (linhas.join('') || '<tr><td class="empty" colspan="4">Nenhum aluno cadastrado.</td></tr>') +
     '</tbody>';
 }
-// Eventos de clique nas ações dos alunos (Editar e Excluir)
+
+/* ---------- Ações de Alunos ---------- */
 $('#tblAlunos').addEventListener('click', (e) => {
   const btn = e.target.closest('[data-action]');
   if (!btn) return;
-  
   const id = Number(btn.dataset.id);
   const aluno = state.alunos.find((a) => a.id === id);
   if (!aluno) return;
 
-  // EXCLUIR ALUNO
   if (btn.dataset.action === 'excluir-aluno') {
     if (confirm(`Tem certeza que deseja excluir o aluno "${aluno.nome}"?`)) {
       executar(btn, async () => {
-        ok(await sb.from('alunos').delete().eq('id', id));
+        await api(`/alunos/${id}`, { method: 'DELETE' });
         toast('Aluno excluído com sucesso.');
         await recarregar();
       });
     }
   }
 
-  // ABRIR MODAL PARA EDITAR ALUNO
   if (btn.dataset.action === 'editar-aluno') {
     alunoEmEdicao = aluno;
     $('#editAlunoNome').value = aluno.nome;
@@ -295,97 +375,165 @@ $('#tblAlunos').addEventListener('click', (e) => {
   }
 });
 
-// Submissão do formulário de Edição de Aluno
-// Submissão do formulário de Edição de Aluno
 $('#formEditAluno').addEventListener('submit', (e) => {
   e.preventDefault();
   if (!alunoEmEdicao) return;
-
   executar($('button[type=submit]', e.target), async () => {
-    ok(
-      await sb
-        .from('alunos')
-        .update({
-          nome: $('#editAlunoNome').value.trim(),
-          matricula: $('#editAlunoMatricula').value.trim() || null,
-          turma: $('#editAlunoTurma').value.trim() || null, // <-- Adicione esta linha
-        })
-        .eq('id', alunoEmEdicao.id)
-    );
-
+    await api(`/alunos/${alunoEmEdicao.id}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        nome: $('#editAlunoNome').value.trim(),
+        matricula: $('#editAlunoMatricula').value.trim() || null,
+        turma: $('#editAlunoTurma').value.trim() || null,
+      }),
+    });
     $('#dlgEditAluno').close();
     toast('Dados do aluno atualizados!');
     alunoEmEdicao = null;
     await recarregar();
   });
 });
-/* ---------- Navegação ---------- */
-function irPara(view) {
-  if (!TITULOS[view]) view = 'resumo';
-  $$('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + view));
-  $$('.nav a').forEach((a) => a.classList.toggle('active', a.dataset.view === view));
-  $('#pageTitle').textContent = TITULOS[view];
-  fecharMenu();
-}
-const viewDoHash = () => location.hash.replace('#', '') || 'resumo';
-window.addEventListener('hashchange', () => irPara(viewDoHash()));
 
-const abrirMenu = () => { $('#sidebar').classList.add('open'); $('#scrim').classList.add('show'); };
-const fecharMenu = () => { $('#sidebar').classList.remove('open'); $('#scrim').classList.remove('show'); };
-$('#btnMenu').addEventListener('click', abrirMenu);
-$('#scrim').addEventListener('click', fecharMenu);
-
-/* ---------- Autenticação ---------- */
-function mostrarLogin() {
-  $('#app').classList.add('hidden');
-  $('#login').classList.remove('hidden');
-}
-
-async function mostrarApp(session) {
-  $('#login').classList.add('hidden');
-  $('#app').classList.remove('hidden');
-  $('#userEmail').textContent = session.user.email;
-  irPara(viewDoHash());
-  await recarregar();
-}
-
-$('#loginForm').addEventListener('submit', (e) => {
+$('#formAluno').addEventListener('submit', (e) => {
   e.preventDefault();
   executar($('button[type=submit]', e.target), async () => {
-    const { error } = await sb.auth.signInWithPassword({
-      email: $('#loginEmail').value.trim(),
-      password: $('#loginSenha').value,
+    await api('/alunos', {
+      method: 'POST',
+      body: JSON.stringify({
+        nome: $('#alunoNome').value.trim(),
+        matricula: $('#alunoMatricula').value.trim() || null,
+        turma: $('#alunoTurma').value.trim() || null,
+      }),
     });
-    if (error) throw new Error('E-mail ou senha inválidos.');
-    $('#loginSenha').value = '';
+    toast('Aluno cadastrado com sucesso!');
+    $('#formAluno').reset();
+    await recarregar();
   });
 });
 
-$('#btnSair').addEventListener('click', () => sb.auth.signOut());
-
-sb.auth.onAuthStateChange((_evento, session) => {
-  if (session) mostrarApp(session);
-  else mostrarLogin();
+/* ---------- Instrumentos ---------- */
+$('#chips').addEventListener('click', (e) => {
+  const chip = e.target.closest('[data-filtro]');
+  if (!chip) return;
+  state.filtro = chip.dataset.filtro;
+  renderChips();
+  renderCatalogo();
 });
 
-/* ---------- Diálogos ---------- */
-$$('dialog [data-close]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
+$('#busca').addEventListener('input', (e) => {
+  state.busca = e.target.value;
+  renderCatalogo();
+});
 
-/* ---------- Retirada ---------- */
+let instrEmManutencao = null;
+
+$('#gridInstr').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-action]');
+  if (!btn) return;
+  const id = Number(btn.dataset.id);
+  const instr = state.instrumentos.find((x) => x.id === id);
+  if (!instr) return;
+
+  if (btn.dataset.action === 'excluir-instr') {
+    if (instr.status === 'Emprestado') return toast('Devolva o instrumento antes de excluir.', true);
+    if (confirm(`Excluir "${instr.nome}"?`)) {
+      executar(btn, async () => {
+        await api(`/instrumentos/${id}`, { method: 'DELETE' });
+        toast('Instrumento excluído.');
+        await recarregar();
+      });
+    }
+  }
+
+  if (btn.dataset.action === 'editar-instr') {
+    instrEmEdicao = instr;
+    $('#instrNome').value = instr.nome;
+    $('#instrSerie').value = instr.numero_serie || '';
+    $('#instrNaipe').value = instr.naipe;
+    $('#dlgInstr h3').textContent = 'Editar Instrumento';
+    $('#dlgInstr').showModal();
+  }
+
+  if (btn.dataset.action === 'manutencao') {
+    instrEmManutencao = instr;
+    $('#manutInfo').textContent = `${instr.nome}${instr.numero_serie ? ' — nº ' + instr.numero_serie : ''}`;
+    $('#formManut').reset();
+    $('#dlgManut').showModal();
+  }
+
+  if (btn.dataset.action === 'liberar') {
+    executar(btn, async () => {
+      await api(`/instrumentos/${id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'Disponível' }),
+      });
+      toast('Instrumento disponível novamente.');
+      await recarregar();
+    });
+  }
+});
+
+$('#formManut').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (!instrEmManutencao) return;
+  const problema = $('#manutDesc').value.trim();
+  executar($('button[type=submit]', e.target), async () => {
+    await api(`/instrumentos/${instrEmManutencao.id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: 'Em Manutenção', problema }),
+    });
+    $('#dlgManut').close();
+    toast('Instrumento em manutenção.');
+    instrEmManutencao = null;
+    await recarregar();
+  });
+});
+
+$('#btnNovoInstr').addEventListener('click', () => {
+  instrEmEdicao = null;
+  $('#formInstr').reset();
+  $('#dlgInstr h3').textContent = 'Novo instrumento';
+  $('#dlgInstr').showModal();
+});
+
+$('#formInstr').addEventListener('submit', (e) => {
+  e.preventDefault();
+  executar($('button[type=submit]', e.target), async () => {
+    const payload = {
+      nome: $('#instrNome').value.trim(),
+      numero_serie: $('#instrSerie').value.trim() || null,
+      naipe: $('#instrNaipe').value,
+    };
+    if (instrEmEdicao) {
+      await api(`/instrumentos/${instrEmEdicao.id}`, { method: 'PUT', body: JSON.stringify(payload) });
+      toast('Instrumento atualizado.');
+    } else {
+      await api('/instrumentos', { method: 'POST', body: JSON.stringify(payload) });
+      toast('Instrumento cadastrado.');
+    }
+    $('#dlgInstr').close();
+    instrEmEdicao = null;
+    await recarregar();
+  });
+});
+
+/* ---------- Retirada / Devolução ---------- */
 $('#formRetirada').addEventListener('submit', (e) => {
   e.preventDefault();
   const aluno = Number($('#selAluno').value);
   const instr = Number($('#selInstrumento').value);
   if (!aluno || !instr) return toast('Selecione o aluno e o instrumento.', true);
   executar($('button[type=submit]', e.target), async () => {
-    ok(await sb.rpc('registrar_retirada', { p_aluno_id: aluno, p_instrumento_id: instr }));
+    await api('/movimentacoes/retirada', {
+      method: 'POST',
+      body: JSON.stringify({ aluno_id: aluno, instrumento_id: instr }),
+    });
     toast('Retirada registrada.');
     e.target.reset();
     await recarregar();
   });
 });
 
-/* ---------- Devolução ---------- */
 let registroEmDevolucao = null;
 
 $('#devolverDefeito').addEventListener('change', (e) => {
@@ -410,158 +558,60 @@ $('#formDevolver').addEventListener('submit', (e) => {
   if (!registroEmDevolucao) return;
   const defeito = $('#devolverDefeito').checked ? $('#devolverDesc').value.trim() : null;
   executar($('button[type=submit]', e.target), async () => {
-    ok(await sb.rpc('registrar_devolucao', { p_registro_id: registroEmDevolucao.id, p_defeito: defeito }));
+    await api('/movimentacoes/devolucao', {
+      method: 'POST',
+      body: JSON.stringify({ registro_id: registroEmDevolucao.id, defeito }),
+    });
     $('#dlgDevolver').close();
-    toast(defeito ? 'Devolução registrada. Instrumento enviado para manutenção.' : 'Devolução registrada.');
+    toast(defeito ? 'Devolução registrada (com defeito).' : 'Devolução registrada.');
     registroEmDevolucao = null;
     await recarregar();
   });
 });
 
-/* ---------- Catálogo ---------- */
-$('#chips').addEventListener('click', (e) => {
-  const chip = e.target.closest('[data-filtro]');
-  if (!chip) return;
-  state.filtro = chip.dataset.filtro;
-  renderChips();
-  renderCatalogo();
-});
+/* ---------- Autenticação & Navegação ---------- */
+function irPara(view) {
+  if (!TITULOS[view]) view = 'resumo';
+  $$('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + view));
+  $$('.nav a').forEach((a) => a.classList.toggle('active', a.dataset.view === view));
+  $('#pageTitle').textContent = TITULOS[view];
+  fecharMenu();
+}
+const viewDoHash = () => location.hash.replace('#', '') || 'resumo';
+window.addEventListener('hashchange', () => irPara(viewDoHash()));
 
-$('#busca').addEventListener('input', (e) => {
-  state.busca = e.target.value;
-  renderCatalogo();
-});
+const abrirMenu = () => { $('#sidebar').classList.add('open'); $('#scrim').classList.add('show'); };
+const fecharMenu = () => { $('#sidebar').classList.remove('open'); $('#scrim').classList.remove('show'); };
+$('#btnMenu').addEventListener('click', abrirMenu);
+$('#scrim').addEventListener('click', fecharMenu);
 
-let instrEmManutencao = null;
+function mostrarLogin() {
+  $('#app').classList.add('hidden');
+  $('#login').classList.remove('hidden');
+}
+/* ---------- Login e Transição ---------- */
+$('#loginForm')?.addEventListener('submit', (e) => {
+  e.preventDefault();
 
-$('#gridInstr').addEventListener('click', (e) => {
-  const btn = e.target.closest('[data-action]');
-  if (!btn) return;
-
-  const id = Number(btn.dataset.id);
-  const instr = state.instrumentos.find((x) => x.id === id);
-  if (!instr) return;
-
-  // EXCLUIR INSTRUMENTO
-  if (btn.dataset.action === 'excluir-instr') {
-    if (instr.status === 'Emprestado') {
-      return toast('Não é possível excluir um instrumento que está emprestado no momento. Registre a devolução primeiro.', true);
-    }
-    if (confirm(`Tem certeza que deseja excluir o instrumento "${instr.nome}"?`)) {
-      executar(btn, async () => {
-        ok(await sb.from('instrumentos').delete().eq('id', id));
-        toast('Instrumento excluído com sucesso.');
-        await recarregar();
-      });
-    }
-  }
-
-  // EDITAR INSTRUMENTO (Preenche o modal de instrumento já existente)
-  if (btn.dataset.action === 'editar-instr') {
-    instrEmEdicao = instr;
-    $('#instrNome').value = instr.nome;
-    $('#instrSerie').value = instr.numero_serie || '';
-    $('#instrNaipe').value = instr.naipe;
-    $('#dlgInstr h3').textContent = 'Editar Instrumento';
-    $('#dlgInstr').showModal();
-  }
-
-  // ENVIAR PARA MANUTENÇÃO
-  if (btn.dataset.action === 'manutencao') {
-    instrEmManutencao = instr;
-    $('#manutInfo').textContent = `${instr.nome}${instr.numero_serie ? ' — nº ' + instr.numero_serie : ''}`;
-    $('#formManut').reset();
-    $('#dlgManut').showModal();
-  } 
-  
-  // MARCAR COMO DISPONÍVEL
-  if (btn.dataset.action === 'liberar') {
-    executar(btn, async () => {
-      ok(
-        await sb
-          .from('instrumentos')
-          .update({ status: 'Disponível', problema: null })
-          .eq('id', instr.id)
-          .eq('status', 'Em Manutenção')
-          .select()
-      );
-      toast('Instrumento disponível novamente.');
-      await recarregar();
+  executar($('button[type=submit]', e.target), async () => {
+    const data = await api('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({
+        email: $('#loginEmail').value.trim(),
+        password: $('#loginSenha').value,
+      }),
     });
-  }
-});
-$('#formManut').addEventListener('submit', (e) => {
-  e.preventDefault();
-  if (!instrEmManutencao) return;
-  const problema = $('#manutDesc').value.trim();
-  if (!problema) return;
-  executar($('button[type=submit]', e.target), async () => {
-    const r = ok(
-      await sb
-        .from('instrumentos')
-        .update({ status: 'Em Manutenção', problema })
-        .eq('id', instrEmManutencao.id)
-        .eq('status', 'Disponível') // só altera se continuar disponível
-        .select()
-    );
-    if (!r.length) throw new Error('O status do instrumento mudou. Atualize a página e tente novamente.');
-    $('#dlgManut').close();
-    toast('Instrumento marcado como Em Manutenção.');
-    instrEmManutencao = null;
-    await recarregar();
+
+    state.usuarioLogado = data.user;
+    $('#loginSenha').value = '';
+    await mostrarApp(data.user);
   });
 });
 
-$('#btnNovoInstr').addEventListener('click', () => {
-  instrEmEdicao = null;
-  $('#formInstr').reset();
-  $('#dlgInstr h3').textContent = 'Novo instrumento';
-  $('#dlgInstr').showModal();
-});
-
-$('#formInstr').addEventListener('submit', (e) => {
-  e.preventDefault();
-  executar($('button[type=submit]', e.target), async () => {
-    const dados = {
-      nome: $('#instrNome').value.trim(),
-      numero_serie: $('#instrSerie').value.trim() || null,
-      naipe: $('#instrNaipe').value,
-    };
-
-    if (instrEmEdicao) {
-      // Atualizar instrumento existente
-      ok(await sb.from('instrumentos').update(dados).eq('id', instrEmEdicao.id));
-      toast('Instrumento atualizado com sucesso.');
-    } else {
-      // Inserir novo instrumento
-      ok(await sb.from('instrumentos').insert(dados));
-      toast('Instrumento cadastrado.');
-    }
-
-    $('#dlgInstr').close();
-    instrEmEdicao = null;
-    await recarregar();
-  });
-});
-/* ---------- Alunos ---------- */
-$('#formAluno').addEventListener('submit', (e) => {
-  e.preventDefault();
-  executar($('button[type=submit]', e.target), async () => {
-    const nome = $('#alunoNome').value.trim();
-    const matricula = $('#alunoMatricula').value.trim() || null;
-    const turma = $('#alunoTurma').value.trim() || null;
-
-    ok(await sb.from('alunos').insert({ nome, matricula, turma }));
-    toast('Aluno cadastrado com sucesso!');
-    $('#formAluno').reset();
-    await recarregar();
-  });
-});
-/* ---------- Início ---------- */
-(async function init() {
-  if (SUPABASE_URL.includes('SEU-PROJETO')) {
-    mostrarLogin();
-    toast('Configure SUPABASE_URL e SUPABASE_ANON_KEY no início do app.js.', true);
-  }
-  // onAuthStateChange dispara com a sessão existente (ou sem ela) ao carregar.
-})();
+async function mostrarApp(user) {
+  $('#login').classList.add('hidden');
+  $('#app').classList.remove('hidden');
+  $('#userEmail').textContent = user.email;
+  irPara(viewDoHash());
+  await recarregar();
+}
