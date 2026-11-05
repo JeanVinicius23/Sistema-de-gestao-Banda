@@ -1,18 +1,25 @@
 import express from 'express';
 import cors from 'cors';
 import { createClient } from '@supabase/supabase-js';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+// Define o __dirname para projetos que usam ES Modules (import)
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 
-// Servir os ficheiros estáticos da interface (index.html, style.css, script.js, logo.png)
+// Servir os ficheiros estáticos da interface (index.html, style.css, script.js, etc.)
 app.use(express.static(__dirname));
 
 // Rota principal para entregar o index.html no navegador
 app.get('/', (req, res) => {
-  res.sendFile(__dirname + '/index.html');
+  res.sendFile(path.join(__dirname, 'index.html'));
 });
+
 // Dados de conexão ao Supabase
 const SUPABASE_URL = process.env.SUPABASE_URL || 'https://sxzanianwhjwvdasrgko.supabase.co';
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN4emFuaWFud2hqd3ZkYXNyZ2tvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI0MTM2NzAsImV4cCI6MjEwNzk4OTY3MH0.MoHiG7TNnpvnToT7QfReuHWtdFV0j9mdaOO3vzMqwaA';
